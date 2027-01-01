@@ -297,7 +297,7 @@ mod tests {
     fn empty_mesh_has_no_tetrahedra_or_findings() {
         let (count, inverted, collapsed) = tet4_offenders(&Mesh::default());
         assert_eq!(count, 0);
-        assert!(inverted.is_empty());
-        assert!(collapsed.is_empty());
+        assert_eq!(inverted, []);
+        assert_eq!(collapsed, []);
     }
 }

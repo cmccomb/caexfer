@@ -96,8 +96,8 @@ fn reports_inverted_and_collapsed_original_ids_without_side_effects() {
     )
     .unwrap();
     assert_eq!(valid_small_only.tetrahedra, 1);
-    assert!(valid_small_only.inverted_ids.is_empty());
-    assert!(valid_small_only.collapsed_ids.is_empty());
+    assert_eq!(valid_small_only.inverted_ids, []);
+    assert_eq!(valid_small_only.collapsed_ids, []);
 
     assert_eq!(std::fs::read(&path).unwrap(), before_bytes);
 
@@ -116,8 +116,8 @@ fn non_tetrahedron_meshes_and_input_format_override() {
     );
     let empty_report = check_tet4_volumes(&tri_only, &Options::default()).unwrap();
     assert_eq!(empty_report.tetrahedra, 0);
-    assert!(empty_report.inverted_ids.is_empty());
-    assert!(empty_report.collapsed_ids.is_empty());
+    assert_eq!(empty_report.inverted_ids, []);
+    assert_eq!(empty_report.collapsed_ids, []);
 
     let dat_path = write_bdf(&scratch, "mesh.xyz", mixed_deck());
     assert_eq!(
@@ -159,10 +159,10 @@ fn extreme_finite_coordinates_preserve_tet4_orientation() {
             [42],
             "origin {origin:e}, extent {extent:e}"
         );
-        assert!(
-            report.collapsed_ids.is_empty(),
-            "origin {origin:e}, extent {extent:e}: {:?}",
-            report.collapsed_ids
+        assert_eq!(
+            report.collapsed_ids,
+            [],
+            "origin {origin:e}, extent {extent:e}"
         );
     }
 }
