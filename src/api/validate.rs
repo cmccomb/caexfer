@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::conversion::{self, Format, Omission, Options};
+use crate::conversion::{self, Format, Omission, Options, ReadResult};
 use crate::core::Result;
 
 /// Supported-subset validation counts, omissions, and assumptions.
@@ -40,18 +40,7 @@ pub struct ValidationReport {
 /// Returns a source format, I/O, size-limit, or projection error.
 pub fn validate(path: impl AsRef<Path>, options: &Options) -> Result<ValidationReport> {
     let path = path.as_ref();
-    let format = options
-        .input_format
-        .map_or_else(|| Format::from_input_path(path), Ok)?;
-    let mut read_options = options.clone();
-    if matches!(format, Format::Op2 | Format::Pch)
-        && options.mesh.as_ref().is_some_and(|mesh| {
-            Format::from_input_path(mesh).is_ok_and(|mesh_format| mesh_format != Format::Bdf)
-        })
-    {
-        read_options.assume_basic_frame = true;
-    }
-    let read = conversion::read_path(path, &read_options)?;
+    let read = read_source(path, options)?;
     let passed = !options.strict || read.omissions.is_empty();
     Ok(ValidationReport {
         path: path.to_path_buf(),
@@ -63,4 +52,20 @@ pub fn validate(path: impl AsRef<Path>, options: &Options) -> Result<ValidationR
         fields: read.dataset.fields.len(),
         omissions: read.omissions,
     })
+}
+
+/// Read one source mesh with the same companion-frame options as `validate`.
+pub(super) fn read_source(path: &Path, options: &Options) -> Result<ReadResult> {
+    let format = options
+        .input_format
+        .map_or_else(|| Format::from_input_path(path), Ok)?;
+    let mut read_options = options.clone();
+    if matches!(format, Format::Op2 | Format::Pch)
+        && options.mesh.as_ref().is_some_and(|mesh| {
+            Format::from_input_path(mesh).is_ok_and(|mesh_format| mesh_format != Format::Bdf)
+        })
+    {
+        read_options.assume_basic_frame = true;
+    }
+    conversion::read_path(path, &read_options)
 }
