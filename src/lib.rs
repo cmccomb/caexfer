@@ -2,7 +2,9 @@
 //!
 //! [`convert`] writes a new output file and returns a typed report of omissions
 //! and assumptions. [`validate`] checks the supported source subset without
-//! writing a file. Format adapters and the intermediate mesh model are internal.
+//! writing a file, and [`check_tet4_volumes`] reports inverted and collapsed
+//! linear tetrahedra by projected element ID. Format adapters and the intermediate
+//! mesh model are internal.
 //! See the [library guide] for supported routes and options.
 //!
 //! [library guide]: https://github.com/cmccomb/caexfer/blob/main/docs/LIBRARY.md
@@ -24,7 +26,10 @@ mod formats;
 mod api;
 mod file_output;
 
-pub use api::{PreviewReport, ValidationReport, convert, preview, validate};
+pub use api::{
+    PreviewReport, TET4_COLLAPSE_TOLERANCE, Tet4VolumeReport, ValidationReport, check_tet4_volumes,
+    convert, preview, validate,
+};
 pub use conversion::{
     AssumptionKind, CompanionReport, ConversionReport, Format, InfillShape, Omission, Options,
     Stage,

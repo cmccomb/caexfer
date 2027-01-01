@@ -10,17 +10,22 @@ permissions:
 jobs:
   coverage:
     runs-on: ubuntu-latest
+    env:
+      # Keep line counts comparable across runs. The CI workflow tests stable Rust.
+      COVERAGE_RUST: '1.99.1'
     outputs:
       badge_ready: ${{ steps.badge.outcome == 'success' }}
     steps:
       - uses: actions/checkout@v4
       - name: Install Rust coverage tools
-        run: rustup toolchain install stable --profile minimal --component llvm-tools-preview
+        run: rustup toolchain install "$COVERAGE_RUST" --profile minimal --component llvm-tools-preview
       - name: Select toolchain
-        run: rustup override set stable
+        run: rustup override set "$COVERAGE_RUST"
       - name: Fetch Rust dependencies
         run: cargo fetch
-      - uses: taiki-e/install-action@cargo-llvm-cov
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-llvm-cov@0.9.1
       - name: Install badge JSON reader
         run: sudo apt-get update -qq && sudo apt-get install -y -qq jq
       - uses: actions/setup-python@v5

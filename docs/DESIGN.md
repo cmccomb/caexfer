@@ -9,9 +9,10 @@ and INP; `geometry_only/` holds STL, SU2, and UNV; `mesh_datasets/` holds
 Exodus, FRD, MSH, VTK, and VTU; and `companion_results/` holds OP2, PCH, and
 their shared displacement projection. OP2's record codec lives in its own
 subdirectory. Format adapters and intermediate mesh types are private to the
-crate. `src/api/` separates file conversion and validation while `src/lib.rs`
-exposes only those operations plus supporting options and reports. `src/file_output/`
-owns staged file installation. `src/cli/` parses flags, calls the two library operations,
+crate. `src/api/` separates file conversion, validation, and read-only quality
+checks while `src/lib.rs` exposes those operations plus supporting options,
+constants, and reports. `src/file_output/` owns staged file installation.
+`src/cli/` parses flags, calls library operations,
 renders receipts, and holds converted files privately until interactive approval.
 `src/main.rs` starts the CLI without compiling another copy of the engine.
 Each `mod.rs` is a module map. CLI arguments, conversion, validation, and

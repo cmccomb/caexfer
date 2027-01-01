@@ -197,18 +197,15 @@ fn check_destination(destination: &Path, source: &Path, overwrite: bool) -> Resu
 
 /// Compare resolved paths and, on Unix, device/inode identity for hard links.
 fn same_file(first: &Path, second: &Path) -> Result<bool> {
-    if fs::canonicalize(first)? == fs::canonicalize(second)? {
-        return Ok(true);
-    }
+    let same_path = fs::canonicalize(first)? == fs::canonicalize(second)?;
     #[cfg(unix)]
-    {
+    if !same_path {
         use std::os::unix::fs::MetadataExt;
         let first = fs::metadata(first)?;
         let second = fs::metadata(second)?;
-        Ok(first.dev() == second.dev() && first.ino() == second.ino())
+        return Ok(first.dev() == second.dev() && first.ino() == second.ino());
     }
-    #[cfg(not(unix))]
-    Ok(false)
+    Ok(same_path)
 }
 
 /// Install an approved OP2 and companion, reporting a partial pair precisely.

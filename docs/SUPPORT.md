@@ -65,8 +65,10 @@ Points and cells are emitted in numeric ID order for reproducibility.
 Duplicate IDs, missing GRID references, repeated node indices in an element,
 invalid numbers, nonbasic CP, nonzero SEID, INCLUDE, and GRDSET are errors.
 Collapsed/degenerate solids that intentionally repeat nodes are not supported.
-Geometric degeneracy, signed volumes, inversion, Jacobians, physical units,
-material validity, and solution correctness are not checked.
+Structural `validate` does not check geometric degeneracy, signed volumes,
+inversion, Jacobians, physical units, material validity, and solution
+correctness. The opt-in library check `check_tet4_volumes` below covers one
+stated `Tet4` signed-volume criterion only.
 
 A finite allowlist of familiar nongeometry cards is recognized but treated as
 opaque, including material, property, load, constraint, table, and coordinate
@@ -75,6 +77,38 @@ These records produce warnings and appear in the omission report. A coordinate
 system card can be ignored only when every exported GRID explicitly or by the
 supported default uses the basic frame; nonzero CP is always an error.
 Any card outside the geometry subset and this allowlist blocks projection.
+
+### Tet4 signed-volume diagnostic
+
+`caexfer::check_tet4_volumes(input, &options)` is a read-only library check for
+linear tetrahedra only; it does not change `validate` results and has no CLI
+flag yet. Source `Tet4` corner order (`CTETRA` `G1..G4`, VTK type 10, Gmsh
+type 4) maps to positions `p0, p1, p2, p3`. Signed volume is
+`V = det([p1 - p0, p2 - p0, p3 - p0]) / 6`: the unit tetrahedron
+`(0,0,0), (1,0,0), (0,1,0), (0,0,1)` has `V = 1/6`, and swapping any two
+vertices negates `V`.
+
+The collapse threshold is scale-relative, not an absolute volume cutoff:
+
+- Let `L_max` be the longest of the six pairwise edge lengths between the four
+  vertices. A cell is **collapsed** when
+  `|V| <= TET4_COLLAPSE_TOLERANCE * L_max^3`, with
+  `TET4_COLLAPSE_TOLERANCE = 1e-12`. Four coincident vertices give `L_max = 0`
+  and `V = 0`, which satisfies this rule. Both sides scale with length cubed,
+  so a small but valid tetrahedron (for example edge scale `1e-5`, `V ≈ 1.67e-16`)
+  is not collapsed while a proportionally flat cell of any size is. The
+  implementation evaluates the criterion in dimensionless coordinates to
+  avoid underflow or overflow at extreme scales.
+- Collapse is evaluated before sign. A remaining cell with `V < 0` is
+  **inverted**. The two lists are therefore disjoint.
+
+The report carries `tetrahedra` (count of checked `Tet4` cells), `inverted_ids`,
+and `collapsed_ids` as sorted projected `u64` element IDs. The reader preserves
+supported original IDs and reports generated IDs in `omissions`, including
+the one-based fallback for VTK and VTU without original cell ID arrays.
+Other topologies are ignored. Coordinates, connectivity, and the source file
+are never modified. No aspect-ratio, Jacobian, or other-cell-type criterion is
+implied, and an empty finding is not a "good mesh" verdict.
 
 ## Conversion formats
 
