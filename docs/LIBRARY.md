@@ -10,7 +10,7 @@ The public library has four file operations:
 | `caexfer::validate(input, &options)` | Source subset counts, source notices, and a `passed` verdict |
 | `caexfer::convert(input, output, &options)` | A newly installed output file and a typed conversion report |
 | `caexfer::preview(input, output, &options)` | Destination-specific dry projection or a grid work estimate; no output file |
-| `caexfer::check_tet4_volumes(input, &options)` | `Tet4` count and sorted original element IDs of inverted and collapsed tetrahedra; no file output |
+| `caexfer::check_tet4_volumes(input, &options)` | `Tet4` count, sorted element IDs of inverted and collapsed tetrahedra, and source notices |
 
 The `core`, `conversion`, and format adapter modules are implementation details.
 All four operations infer formats from filename extensions; set `Options.input_format`
@@ -71,9 +71,11 @@ is scale-invariant, a small but well-shaped tetrahedron is not mistaken for a
 collapsed one. Collapse is tested first, so `inverted_ids` (`V < 0` outside the
 collapse band) and `collapsed_ids` never share an ID.
 
-Reported IDs are original `u64` source element IDs (never rounded through
-`f64` or replaced by array indices), sorted in ascending numeric order. Other
-cell types are ignored and counted neither in `tetrahedra` nor in either list.
+The report sorts the projected `u64` element IDs in ascending numeric order.
+Supported source IDs are preserved exactly. For sources without supported
+original IDs, such as VTK or VTU without an original cell ID array, the reader
+assigns one-based IDs and records the fallback in `report.omissions`. Other
+cell types are excluded from `tetrahedra` and both findings lists.
 The check is read-only: it never modifies connectivity or coordinates, and
 never creates or replaces a file. Structural projection errors (such as a
 repeated node index inside one cell) still return `Err(Error)`. An empty

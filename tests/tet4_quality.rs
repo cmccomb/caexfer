@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use caexfer::{Format, Options, TET4_COLLAPSE_TOLERANCE, check_tet4_volumes, validate};
+use caexfer::{Format, Options, Stage, TET4_COLLAPSE_TOLERANCE, check_tet4_volumes, validate};
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
@@ -136,6 +136,38 @@ fn non_tetrahedron_meshes_and_input_format_override() {
 }
 
 #[test]
+fn extreme_finite_coordinates_preserve_tet4_orientation() {
+    let scratch = Scratch::new();
+    for (origin, extent) in [(0.0, 1e-110), (0.0, 1e110), (-1e308, 1e308)] {
+        let deck = format!(
+            concat!(
+                "GRID,1,,{origin:.17E},0.,0.\n",
+                "GRID,2,,{extent:.17E},0.,0.\n",
+                "GRID,3,,{origin:.17E},{extent:.17E},0.\n",
+                "GRID,4,,{origin:.17E},0.,{extent:.17E}\n",
+                "CTETRA,41,1,1,2,3,4\n",
+                "CTETRA,42,1,1,3,2,4\n",
+            ),
+            origin = origin,
+            extent = extent,
+        );
+        let path = write_bdf(&scratch, "extreme.bdf", &deck);
+        let report = check_tet4_volumes(path, &Options::default()).unwrap();
+        assert_eq!(report.tetrahedra, 2);
+        assert_eq!(
+            report.inverted_ids,
+            [42],
+            "origin {origin:e}, extent {extent:e}"
+        );
+        assert!(
+            report.collapsed_ids.is_empty(),
+            "origin {origin:e}, extent {extent:e}: {:?}",
+            report.collapsed_ids
+        );
+    }
+}
+
+#[test]
 fn relative_tolerance_boundary_separates_collapsed_from_inverted() {
     let l_max_cubed = 2.0_f64 * 2.0_f64.sqrt();
     let outside_h = -(6.0 * (2.0 * TET4_COLLAPSE_TOLERANCE) * l_max_cubed);
@@ -162,6 +194,39 @@ fn relative_tolerance_boundary_separates_collapsed_from_inverted() {
     assert_eq!(report.tetrahedra, 2);
     assert_eq!(report.inverted_ids, vec![101]);
     assert_eq!(report.collapsed_ids, vec![102]);
+}
+
+#[test]
+fn vtk_findings_distinguish_original_and_generated_element_ids() {
+    let scratch = Scratch::new();
+    let path = scratch.path("tet.vtk");
+    let geometry = concat!(
+        "# vtk DataFile Version 3.0\n",
+        "Inverted tetrahedron\n",
+        "ASCII\n",
+        "DATASET UNSTRUCTURED_GRID\n",
+        "POINTS 4 double\n0 0 0\n1 0 0\n0 1 0\n0 0 1\n",
+        "CELLS 1 5\n4 0 2 1 3\n",
+        "CELL_TYPES 1\n10\n",
+    );
+    let options = Options::default();
+    std::fs::write(&path, geometry).unwrap();
+    let generated = check_tet4_volumes(&path, &options).unwrap();
+    assert_eq!(generated.inverted_ids, [1]);
+    assert!(generated.omissions.iter().any(|item| {
+        item.stage == Stage::Source && item.detail.contains("no original cell IDs")
+    }));
+
+    let ids = "CELL_DATA 1\nSCALARS nastran_element_id unsigned_long 1\nLOOKUP_TABLE default\n9007199254740993\n";
+    std::fs::write(&path, format!("{geometry}{ids}")).unwrap();
+    let original = check_tet4_volumes(&path, &options).unwrap();
+    assert_eq!(original.inverted_ids, [9_007_199_254_740_993]);
+    assert!(
+        original
+            .omissions
+            .iter()
+            .all(|item| !item.detail.contains("no original cell IDs"))
+    );
 }
 
 #[test]

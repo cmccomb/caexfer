@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::conversion::{Format, Options};
+use crate::conversion::{Format, Omission, Options};
 use crate::core::{CellKind, Mesh, Result};
 
 use super::validate::read_source;
@@ -15,9 +15,11 @@ pub const TET4_COLLAPSE_TOLERANCE: f64 = 1e-12;
 
 /// Signed-volume findings for the `Tet4` cells of one source mesh.
 ///
-/// IDs are original source element IDs, never zero-based array indices, and
-/// each list is sorted in ascending numeric order. The check is read-only and
-/// does not assess other cell types or overall mesh quality.
+/// Each list contains element IDs from the supported source projection, sorted
+/// in ascending numeric order. When the source supplies supported element IDs,
+/// the reader preserves them exactly. When it assigns IDs, such as for VTK or
+/// VTU without original cell IDs, the report includes the source notice.
+/// The check is read-only and covers only linear tetrahedra.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tet4VolumeReport {
     /// Checked source path.
@@ -26,10 +28,12 @@ pub struct Tet4VolumeReport {
     pub format: Format,
     /// Number of `Tet4` cells checked; cells of other kinds are not counted.
     pub tetrahedra: usize,
-    /// Original element IDs of non-collapsed `Tet4` cells with negative signed volume.
+    /// Element IDs of non-collapsed `Tet4` cells with negative signed volume.
     pub inverted_ids: Vec<u64>,
-    /// Original element IDs of `Tet4` cells with effectively zero signed volume.
+    /// Element IDs of `Tet4` cells with effectively zero signed volume.
     pub collapsed_ids: Vec<u64>,
+    /// Source projection notices, including any fallback to generated element IDs.
+    pub omissions: Vec<Omission>,
 }
 
 /// Check linear tetrahedron (`Tet4`) signed volumes without modifying the mesh.
@@ -44,10 +48,10 @@ pub struct Tet4VolumeReport {
 /// A cell is **collapsed** when its signed volume is effectively zero relative
 /// to its size: `|V| <= TET4_COLLAPSE_TOLERANCE * L_max^3`, where `L_max` is the
 /// longest of its six edge lengths (four coincident points give `L_max = 0` and
-/// `V = 0`). Both sides scale as length cubed, so a small but well-shaped cell is
-/// distinguished from a collapsed one instead of failing an absolute volume
-/// cutoff. Collapse is tested first; remaining cells with `V < 0` are reported
-/// as **inverted**, so each offending ID appears in at most one list.
+/// `V = 0`). Both sides scale as length cubed. The check evaluates them in
+/// dimensionless coordinates to avoid underflow or overflow at extreme scales.
+/// Collapse is tested first, and remaining cells with `V < 0` are reported as
+/// **inverted**, so each offending ID appears in at most one list.
 ///
 /// Cells of other topologies are ignored. Connectivity and coordinates are
 /// never modified. Source options such as `input_format` and OP2/PCH mesh
@@ -89,7 +93,30 @@ pub fn check_tet4_volumes(path: impl AsRef<Path>, options: &Options) -> Result<T
         tetrahedra,
         inverted_ids,
         collapsed_ids,
+        omissions: read.omissions,
     })
+}
+
+fn normalized_vertices(vertices: [[f64; 3]; 4]) -> Option<[[f64; 3]; 4]> {
+    let origin = vertices[0];
+    let relative_to_origin = |factor: f64| {
+        vertices
+            .map(|vertex| std::array::from_fn(|axis| vertex[axis] * factor - origin[axis] * factor))
+    };
+    let mut relative = relative_to_origin(1.0);
+    if relative.iter().flatten().any(|edge| !edge.is_finite()) {
+        // Halve before subtracting when finite coordinates span more than f64::MAX.
+        relative = relative_to_origin(0.5);
+    }
+    let scale = relative
+        .iter()
+        .flatten()
+        .map(|edge| edge.abs())
+        .fold(0.0_f64, f64::max);
+    if scale == 0.0 {
+        return None;
+    }
+    Some(relative.map(|vertex| vertex.map(|component| component / scale)))
 }
 
 #[must_use]
@@ -129,9 +156,13 @@ fn tet4_offenders(mesh: &Mesh) -> (usize, Vec<u64>, Vec<u64>) {
         }
         tetrahedra += 1;
         let vertices = std::array::from_fn(|i| mesh.points[cell.connectivity[i]].position);
+        let Some(vertices) = normalized_vertices(vertices) else {
+            collapsed_ids.push(cell.id);
+            continue;
+        };
         let volume = signed_volume(&vertices);
-        let scale = longest_edge(&vertices).powi(3);
-        if volume.abs() <= TET4_COLLAPSE_TOLERANCE * scale {
+        let threshold = TET4_COLLAPSE_TOLERANCE * longest_edge(&vertices).powi(3);
+        if volume.abs() <= threshold {
             collapsed_ids.push(cell.id);
         } else if volume < 0.0 {
             inverted_ids.push(cell.id);

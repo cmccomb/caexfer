@@ -3,7 +3,7 @@
 //! [`convert`] writes a new output file and returns a typed report of omissions
 //! and assumptions. [`validate`] checks the supported source subset without
 //! writing a file, and [`check_tet4_volumes`] reports inverted and collapsed
-//! linear tetrahedra by original element ID. Format adapters and the intermediate
+//! linear tetrahedra by projected element ID. Format adapters and the intermediate
 //! mesh model are internal.
 //! See the [library guide] for supported routes and options.
 //!

@@ -96,12 +96,16 @@ The collapse threshold is scale-relative, not an absolute volume cutoff:
   `TET4_COLLAPSE_TOLERANCE = 1e-12`. Four coincident vertices give `L_max = 0`
   and `V = 0`, which satisfies this rule. Both sides scale with length cubed,
   so a small but valid tetrahedron (for example edge scale `1e-5`, `V ≈ 1.67e-16`)
-  is not collapsed while a proportionally flat cell of any size is.
+  is not collapsed while a proportionally flat cell of any size is. The
+  implementation evaluates the criterion in dimensionless coordinates to
+  avoid underflow or overflow at extreme scales.
 - Collapse is evaluated before sign. A remaining cell with `V < 0` is
   **inverted**. The two lists are therefore disjoint.
 
 The report carries `tetrahedra` (count of checked `Tet4` cells), `inverted_ids`,
-and `collapsed_ids` as original source `u64` element IDs sorted ascending.
+and `collapsed_ids` as sorted projected `u64` element IDs. The reader preserves
+supported original IDs and reports generated IDs in `omissions`, including
+the one-based fallback for VTK and VTU without original cell ID arrays.
 Other topologies are ignored. Coordinates, connectivity, and the source file
 are never modified. No aspect-ratio, Jacobian, or other-cell-type criterion is
 implied, and an empty finding is not a "good mesh" verdict.
